@@ -8,6 +8,7 @@
 const crypto = require('crypto');
 const Otp = require('../models/Otp');
 const { sendOtpEmail } = require('./mailer');
+const { sendOtpSms } = require('./sms');
 
 /** Six digits, from a cryptographically secure source.
  *  Math.random() is predictable enough to guess — crypto.randomInt is not. */
@@ -42,12 +43,17 @@ async function issueOtp(user) {
     expiresAt: new Date(Date.now() + ttlMin * 60 * 1000),
   });
 
-  // Awaited so a mail failure is visible, but sendOtpEmail never throws.
-  const previewUrl = await sendOtpEmail(user, code, ttlMin);
+  /* Send on every channel that is switched on. Neither throws, so one of
+     them failing cannot stop the other or block the login. */
+  const [previewUrl, smsSent] = await Promise.all([
+    sendOtpEmail(user, code, ttlMin),
+    sendOtpSms(user, code, ttlMin),
+  ]);
 
   // The challenge id is the OTP document's id. It is useless on its own —
   // you still need the code — so it is safe to hand to the browser.
-  return { challengeId: record._id.toString(), code, expiresInMinutes: ttlMin, previewUrl };
+  return { challengeId: record._id.toString(), code, expiresInMinutes: ttlMin,
+           previewUrl, smsSent };
 }
 
 /** Check a submitted code. Returns the OTP document, or throws a reason. */

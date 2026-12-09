@@ -119,6 +119,53 @@ login can never be blocked by an email problem.
 
 ---
 
+### OTP on a mobile — `SMS_MODE`
+
+Be aware of the real constraint: **transactional SMS in India is not free.**
+TRAI requires DLT registration — you register the entity, sender id and the
+exact message template with a paid provider (MSG91, Fast2SMS, Gupshup), which
+takes days to approve.
+
+What works today without that:
+
+| Mode | Cost | Reaches | Setup |
+|---|---|---|---|
+| `console` | free | your terminal | none (default) |
+| `whatsapp` | free | any number that joined Twilio's sandbox | Twilio account, no DLT |
+| `twilio` | free trial credit | only numbers **verified** in your Twilio console | Twilio account |
+
+For a demo, **WhatsApp sandbox** is usually the easiest "it arrived on my
+phone" result, and plain `twilio` SMS works fine for texting your own verified
+number.
+
+```bash
+npm install twilio      # only if you use a twilio mode
+```
+
+```
+SMS_MODE=whatsapp
+TWILIO_ACCOUNT_SID=ACxxxxxxxx
+TWILIO_AUTH_TOKEN=your-token
+TWILIO_WHATSAPP_FROM=whatsapp:+14155238886
+```
+
+The patient's `phone` field is used as the destination and is normalised to
+E.164 (`9876543210` → `+919876543210`), with the country from
+`SMS_DEFAULT_COUNTRY`. Email and SMS are attempted in parallel and neither can
+block the other or the login.
+
+---
+
+## Resetting the database
+
+```bash
+cd server
+npm run reset            # delete every user and OTP
+npm run reset -- --seed  # delete, then recreate the demo accounts
+```
+
+---
+
 ## Approving staff — requirement 14
 
 Doctors and receptionists register with `status: "pending"` and **cannot sign in**

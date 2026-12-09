@@ -1,7 +1,7 @@
 {
   "name": "hospital-ms-server",
   "version": "1.0.0",
-  "description": "Hospital Management System — JWT auth, role-based access control, OTP",
+  "description": "Hospital Management System \u2014 JWT auth, role-based access control, OTP",
   "main": "server.js",
   "type": "commonjs",
   "scripts": {
@@ -9,7 +9,9 @@
     "start": "node server.js",
     "seed": "node src/scripts/seed.js",
     "approve": "node src/scripts/approve.js",
-    "test:api": "node src/scripts/smoke.js"
+    "test:api": "node src/scripts/smoke.js",
+    "reset": "node src/scripts/reset.js",
+    "mailtest": "node src/scripts/mailtest.js"
   },
   "dependencies": {
     "bcryptjs": "2.4.3",
