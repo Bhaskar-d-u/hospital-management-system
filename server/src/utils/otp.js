@@ -7,6 +7,7 @@
 
 const crypto = require('crypto');
 const Otp = require('../models/Otp');
+const { sendOtpEmail } = require('./mailer');
 
 /** Six digits, from a cryptographically secure source.
  *  Math.random() is predictable enough to guess — crypto.randomInt is not. */
@@ -41,20 +42,12 @@ async function issueOtp(user) {
     expiresAt: new Date(Date.now() + ttlMin * 60 * 1000),
   });
 
-  deliver(user, code, ttlMin);
+  // Awaited so a mail failure is visible, but sendOtpEmail never throws.
+  const previewUrl = await sendOtpEmail(user, code, ttlMin);
 
   // The challenge id is the OTP document's id. It is useless on its own —
   // you still need the code — so it is safe to hand to the browser.
-  return { challengeId: record._id.toString(), code, expiresInMinutes: ttlMin };
-}
-
-function deliver(user, code, ttlMin) {
-  console.log(
-    `\n  ──────────────────────────────────────────────\n` +
-    `   OTP for ${user.email}\n` +
-    `   CODE: ${code}      (valid ${ttlMin} minutes)\n` +
-    `  ──────────────────────────────────────────────\n`
-  );
+  return { challengeId: record._id.toString(), code, expiresInMinutes: ttlMin, previewUrl };
 }
 
 /** Check a submitted code. Returns the OTP document, or throws a reason. */

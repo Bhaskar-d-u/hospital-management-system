@@ -87,6 +87,18 @@ MongoDB on every request instead of trusting the role inside the token. Without
 that, a doctor suspended one minute ago would keep working until their token
 expired an hour later.
 
+### OTP delivery
+
+`utils/mailer.js` has one job — get the code to the user — behind one function,
+`sendOtpEmail()`. `MAIL_MODE` picks the transport, so switching from a console
+print to a real SMTP server changes no other file. The send is wrapped in
+try/catch and the code is always printed as well, because a mail outage must
+never stop someone signing in.
+
+For the demo, `MAIL_MODE=ethereal` really sends the message to a disposable
+mailbox and returns a link to open it — worth showing, because it proves the
+email path works rather than just the console print.
+
 ### The OTP flow
 
 Login becomes two steps for roles in `OTP_ROLES`:
@@ -147,8 +159,9 @@ return `Invalid email or password.`
 
 ## 4 · Pending work
 
-* OTP is delivered to the server console. Wiring nodemailer or Twilio means
-  replacing one function, `deliver()` in `utils/otp.js` — nothing else changes.
+* OTP email is working through nodemailer with three interchangeable modes
+  (`console`, `ethereal`, `smtp`) in `utils/mailer.js`. SMS would be the same
+  shape — one more branch in `getTransport()`.
 * The token is in `localStorage`, which XSS can read. The production answer is
   an httpOnly refresh-token cookie with a short-lived access token.
 * No token revocation list, so logout only discards the client's copy. A valid

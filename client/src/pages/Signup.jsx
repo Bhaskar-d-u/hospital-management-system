@@ -47,11 +47,14 @@ export default function Signup() {
           <h1>{pending ? 'Almost there' : 'You are registered'}</h1>
           <p className={pending ? 'alert warn' : 'alert ok'} role="status">{done.message}</p>
           {pending ? (
-            <p className="muted small">
-              An administrator approves {role} accounts from the server with
-              <code> npm run approve -- {done.user.email}</code>. You will not be
-              able to sign in until then.
-            </p>
+            <>
+              <p className="muted small">
+                An administrator approves {role} accounts from a terminal on the
+                server. The whole command, including the folder:
+              </p>
+              <pre className="cmd">cd ~/Desktop/hospital-ms/server{'\n'}npm run approve -- {done.user.email}</pre>
+              <p className="muted small">You cannot sign in until that has been run.</p>
+            </>
           ) : (
             <Link className="btn full" to={`/login/${role}`}>Go to sign in</Link>
           )}

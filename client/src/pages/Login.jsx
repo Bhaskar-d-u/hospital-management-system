@@ -27,8 +27,9 @@ export default function Login() {
          so we move to the code screen carrying the challenge id. */
       if (result.otpRequired) {
         navigate('/verify-otp', {
-          state: { challengeId: result.challengeId, email: form.email,
-                   role, devCode: result.devCode, expiresInMinutes: result.expiresInMinutes },
+          state: { challengeId: result.challengeId, email: form.email, role,
+                   devCode: result.devCode, previewUrl: result.previewUrl,
+                   expiresInMinutes: result.expiresInMinutes },
         });
         return;
       }

@@ -92,14 +92,15 @@ async function login(req, res, next) {
 
     /* --- the OTP branch --- */
     if (otpRequiredFor(user.role)) {
-      const { challengeId, code, expiresInMinutes } = await issueOtp(user);
+      const { challengeId, code, expiresInMinutes, previewUrl } = await issueOtp(user);
       return res.status(200).json({
         otpRequired: true,
         challengeId,
         expiresInMinutes,
         message: `We sent a 6-digit code. It expires in ${expiresInMinutes} minutes.`,
-        // Development convenience ONLY. Guarded so it can never leak in prod.
+        // Development convenience ONLY. Guarded so they can never leak in prod.
         devCode: isDev() ? code : undefined,
+        previewUrl: isDev() ? previewUrl : undefined,
       });
     }
 

@@ -67,6 +67,14 @@ export default function VerifyOtp() {
           <p className="alert dev">
             Development mode — your code is <b>{state.devCode}</b>.
             It is also printed in the backend terminal.
+            {state.previewUrl && (
+              <>
+                {' '}
+                <a href={state.previewUrl} target="_blank" rel="noreferrer">
+                  Open the email that was sent →
+                </a>
+              </>
+            )}
           </p>
         )}
 

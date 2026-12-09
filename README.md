@@ -76,6 +76,47 @@ To put another role behind OTP, edit `server/.env`:
 OTP_ROLES=patient,receptionist
 ```
 
+### Where the code is delivered — `MAIL_MODE`
+
+All three options are free.
+
+| Mode | Setup needed | What happens | Good for |
+|---|---|---|---|
+| `console` | none | Printed in the backend terminal | Offline work |
+| `ethereal` | **none** | Really sends the email to a throwaway mailbox and prints a URL to open it | **Demos** |
+| `smtp` | your own account | Sends through a real server | Reaching a real inbox |
+
+**Ethereal** is the one to use for a demo: no signup, no account, no card.
+nodemailer creates a disposable mailbox at run time, sends the message, and
+logs a link. The OTP screen shows that link too, so you can open the actual
+email on screen.
+
+```
+MAIL_MODE=ethereal
+```
+
+**smtp** works with anything that speaks SMTP. Free choices:
+
+| Service | Free tier | Note |
+|---|---|---|
+| **Mailpit** (open source) | unlimited, local | `brew install mailpit`, run `mailpit`, inbox at `localhost:8025`. Works offline. Host `localhost`, port `1025`, no auth |
+| **Gmail** | 500/day | Needs 2FA on and an **App Password** — not your normal password. Host `smtp.gmail.com`, port 587 |
+| **Brevo** | 300/day | Free account, SMTP credentials in the dashboard |
+| **Mailtrap** | 100/month | Catches mail in a test inbox instead of delivering |
+
+Put the credentials in `server/.env` (which is gitignored) — never in code:
+
+```
+MAIL_MODE=smtp
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=you@gmail.com
+SMTP_PASS=your-16-char-app-password
+```
+
+If mail fails for any reason the code is still printed to the terminal, so a
+login can never be blocked by an email problem.
+
 ---
 
 ## Approving staff — requirement 14
