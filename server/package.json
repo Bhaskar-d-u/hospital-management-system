@@ -11,7 +11,8 @@
     "approve": "node src/scripts/approve.js",
     "test:api": "node src/scripts/smoke.js",
     "reset": "node src/scripts/reset.js",
-    "mailtest": "node src/scripts/mailtest.js"
+    "mailtest": "node src/scripts/mailtest.js",
+    "smstest": "node src/scripts/smstest.js"
   },
   "dependencies": {
     "bcryptjs": "2.4.3",

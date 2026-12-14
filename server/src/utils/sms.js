@@ -3,30 +3,34 @@
    Honest position before the code: real SMS is NOT free in India. TRAI
    requires transactional SMS to go through DLT registration — you register
    the business entity, the sender id and the exact message template, which
-   takes days and needs a paid provider (MSG91, Fast2SMS, Gupshup…).
+   takes days and needs a registered business. MSG91 accounts also stay in
+   DEMO until KYC is complete, and a demo account does not deliver real
+   messages. Plan around that before relying on it for a demo.
 
-   What IS free and works today:
+   Modes:
 
-     console   print to the terminal. Default.
+     console   print to the terminal. Default, always works.
 
      twilio    trial account gives free credit and can send to numbers you
-               have VERIFIED in the console. That is enough to text your own
-               phone during a demo. It cannot text arbitrary numbers.
+               have VERIFIED in the console. Enough to text your own phone.
+               It cannot text arbitrary numbers.
 
      whatsapp  Twilio's WhatsApp sandbox. Free, no DLT, works to any number
                that has joined the sandbox by messaging the join code once.
-               Often the easiest "it arrived on my phone" demo.
+               Usually the quickest "it arrived on my phone" demo.
 
      msg91     MSG91's Flow API — an Indian provider, so it delivers reliably
-               to Indian numbers where Twilio can be patchy. It still needs
-               DLT: an approved entity id, sender id and message template,
-               and the template id goes in MSG91_TEMPLATE_ID.
-               Note this sends OUR code through their pipe; we keep our own
+               to Indian numbers where Twilio trial can be patchy. Needs a
+               live (KYC-complete) account and a DLT-approved flow.
+               Note this sends OUR code through their pipe: we keep our own
                hashing, expiry and attempt limits rather than handing the
-               whole OTP lifecycle to their /otp endpoint.
+               whole OTP lifecycle to their /otp endpoint. That way the
+               security properties do not change when the channel does.
 
-   The twilio package is only loaded if you actually pick a twilio mode, so
-   you do not need it installed unless you use it:  npm install twilio */
+   The twilio package is only loaded if you pick a twilio mode, so you do not
+   need it installed unless you use it:  npm install twilio */
+
+const MSG91_ENDPOINT = 'https://control.msg91.com/api/v5/flow/';
 
 let client = null;
 
@@ -34,7 +38,9 @@ function getClient() {
   if (client) return client;
   const sid = process.env.TWILIO_ACCOUNT_SID;
   const token = process.env.TWILIO_AUTH_TOKEN;
-  if (!sid || !token) throw new Error('TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN are not set in .env');
+  if (!sid || !token) {
+    throw new Error('TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN are not set in .env');
+  }
 
   let twilio;
   try {
@@ -56,34 +62,95 @@ function toE164(raw, defaultCountry = '+91') {
   return defaultCountry + digits.slice(-10);   // last 10 digits
 }
 
-/** MSG91 Flow API. The template on their dashboard must contain ##var1##,
- *  which is where the code is substituted. */
+/* ---------------------------------------------------------------------
+   MSG91
+   --------------------------------------------------------------------- */
+
+/** Everything MSG91 needs, read from .env. Exported so the test script and
+ *  the boot check can report what is missing without sending anything. */
+function msg91Config() {
+  const flowId = process.env.MSG91_FLOW_ID || process.env.MSG91_TEMPLATE_ID || '';
+  return {
+    authkey: process.env.MSG91_AUTHKEY || '',
+    flowId,
+    sender: process.env.MSG91_SENDER_ID || '',
+    // Variable names are defined by YOU when you build the flow, and MSG91
+    // matches them case-sensitively. The docs' example uses VAR1.
+    codeVar: process.env.MSG91_VAR_CODE || 'VAR1',
+    expiryVar: process.env.MSG91_VAR_EXPIRY || '',
+  };
+}
+
+/** What is stopping msg91 mode from working? Empty array = nothing. */
+function msg91Problems(cfg = msg91Config()) {
+  const missing = [];
+  if (!cfg.authkey) missing.push('MSG91_AUTHKEY');
+  if (!cfg.flowId) missing.push('MSG91_FLOW_ID');
+  if (!cfg.sender) missing.push('MSG91_SENDER_ID');
+  return missing;
+}
+
+/** Build the request body. Pure — no network — so it can be tested. */
+function buildMsg91Body(to, code, minutes, cfg = msg91Config()) {
+  // MSG91 wants the number WITHOUT a leading +, e.g. 919898989898
+  const recipient = { mobiles: String(to).replace(/^\+/, '') };
+  recipient[cfg.codeVar] = String(code);
+  if (cfg.expiryVar) recipient[cfg.expiryVar] = String(minutes);
+
+  const body = {
+    // The official Flow docs call this flow_id. Older examples and several
+    // third-party clients use template_id for the same value, and MSG91's
+    // own dashboard now says "template". Sending both costs nothing and
+    // means the call works whichever name your account expects.
+    flow_id: cfg.flowId,
+    template_id: cfg.flowId,
+    sender: cfg.sender,
+    short_url: '0',
+    recipients: [recipient],
+  };
+
+  // route=4 is transactional. Only sent when you set it, because an
+  // unexpected route is its own kind of delivery failure.
+  if (process.env.MSG91_ROUTE) body.route = String(process.env.MSG91_ROUTE);
+
+  return body;
+}
+
+/** POST to MSG91. Returns the request id. Throws with MSG91's own words. */
 async function sendViaMsg91(to, code, minutes) {
-  const authkey = process.env.MSG91_AUTHKEY;
-  const template = process.env.MSG91_TEMPLATE_ID;
-  if (!authkey) throw new Error('MSG91_AUTHKEY is not set in .env');
-  if (!template) throw new Error('MSG91_TEMPLATE_ID is not set (the DLT-approved template)');
+  const cfg = msg91Config();
+  const missing = msg91Problems(cfg);
+  if (missing.length) {
+    throw new Error(`not configured — set ${missing.join(', ')} in .env`);
+  }
 
-  // MSG91 wants the number WITHOUT a leading +
-  const mobiles = to.replace(/^\+/, '');
+  const body = buildMsg91Body(to, code, minutes, cfg);
 
-  const res = await fetch('https://control.msg91.com/api/v5/flow/', {
+  const res = await fetch(MSG91_ENDPOINT, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', authkey },
-    body: JSON.stringify({
-      template_id: template,
-      short_url: '0',
-      recipients: [{ mobiles, var1: code, var2: String(minutes) }],
-    }),
+    headers: { 'Content-Type': 'application/json', authkey: cfg.authkey },
+    body: JSON.stringify(body),
   });
 
-  const data = await res.json().catch(() => ({}));
-  // MSG91 answers 200 with { type: 'error' } on failure, so check the body too.
+  const raw = await res.text();
+  let data;
+  try { data = JSON.parse(raw); } catch { data = { message: raw }; }
+
+  /* MSG91 answers { type: 'success' | 'error', message: ... }. A failure can
+     arrive with an HTTP 200, so the body has to be checked as well as the
+     status — trusting res.ok alone reports success on a rejected send. */
   if (!res.ok || data.type === 'error') {
-    throw new Error(data.message || `MSG91 returned ${res.status}`);
+    const why = data.message || data.errors || `HTTP ${res.status}`;
+    throw new Error(typeof why === 'string' ? why : JSON.stringify(why));
   }
-  return data.request_id || 'sent';
+
+  // On success the id comes back in `message`, not in a request_id field.
+  return data.message || data.request_id || 'accepted';
 }
+
+/* ---------------------------------------------------------------------
+   The one function the rest of the app calls
+   --------------------------------------------------------------------- */
 
 /** Send the code by SMS or WhatsApp. Never throws — returns true/false. */
 async function sendOtpSms(user, code, minutes) {
@@ -96,7 +163,8 @@ async function sendOtpSms(user, code, minutes) {
     return false;
   }
 
-  const body = `${code} is your Apollo City Hospital sign-in code. It expires in ${minutes} minutes.`;
+  const body = `${code} is your Apollo City Hospital sign-in code. `
+             + `It expires in ${minutes} minutes.`;
 
   try {
     if (mode === 'msg91') {
@@ -108,10 +176,13 @@ async function sendOtpSms(user, code, minutes) {
     const c = getClient();
     const isWa = mode === 'whatsapp';
     const from = isWa
-      ? (process.env.TWILIO_WHATSAPP_FROM || 'whatsapp:+14155238886')  // sandbox number
+      ? (process.env.TWILIO_WHATSAPP_FROM || 'whatsapp:+14155238886')  // sandbox
       : process.env.TWILIO_SMS_FROM;
 
-    if (!from) throw new Error(isWa ? 'TWILIO_WHATSAPP_FROM is not set' : 'TWILIO_SMS_FROM is not set');
+    if (!from) {
+      throw new Error(isWa ? 'TWILIO_WHATSAPP_FROM is not set'
+                           : 'TWILIO_SMS_FROM is not set');
+    }
 
     const msg = await c.messages.create({
       body,
@@ -128,4 +199,12 @@ async function sendOtpSms(user, code, minutes) {
   }
 }
 
-module.exports = { sendOtpSms, toE164 };
+module.exports = {
+  sendOtpSms,
+  toE164,
+  msg91Config,
+  msg91Problems,
+  buildMsg91Body,
+  sendViaMsg91,
+  MSG91_ENDPOINT,
+};

@@ -133,10 +133,63 @@ What works today without that:
 | `console` | free | your terminal | none (default) |
 | `whatsapp` | free | any number that joined Twilio's sandbox | Twilio account, no DLT |
 | `twilio` | free trial credit | only numbers **verified** in your Twilio console | Twilio account |
+| `msg91` | paid | any Indian number | MSG91 **live** account + DLT approval |
 
 For a demo, **WhatsApp sandbox** is usually the easiest "it arrived on my
 phone" result, and plain `twilio` SMS works fine for texting your own verified
 number.
+
+### Checking a provider without logging in
+
+```bash
+cd server
+npm run smstest -- 9876543210
+```
+
+It prints the mode, the normalised number, the exact request body, and the
+provider's own reply. Use it before blaming the login flow — most "the OTP
+never arrived" problems are a config typo that this surfaces in one line.
+
+### MSG91
+
+MSG91 is an Indian provider, so it reaches Indian numbers reliably where a
+Twilio trial can be patchy. Two things must both be true before a single
+message is delivered:
+
+1. **The account is LIVE, not DEMO.** A new MSG91 account is in demo until
+   KYC is complete. A demo account *accepts* the API call and delivers
+   nothing — which looks exactly like a working integration.
+2. **DLT registration is approved** — entity, sender id (header) and the
+   message template. This is a TRAI requirement on every Indian sender, not
+   an MSG91 rule, and approval takes days.
+
+Until both hold, use `whatsapp` or `console`.
+
+```
+SMS_MODE=msg91
+MSG91_AUTHKEY=your-authentication-key
+MSG91_FLOW_ID=your-flow-or-template-id
+MSG91_SENDER_ID=APOLLO
+MSG91_VAR_CODE=VAR1
+```
+
+`MSG91_VAR_CODE` is the trap. The variable name must match the one in your
+flow **exactly, including case** — if the flow calls it `otp` and you leave
+this as `VAR1`, MSG91 accepts the request and sends a message with an empty
+code. `npm run smstest` prints the body so you can compare it against the
+flow in the dashboard.
+
+The app posts to `https://control.msg91.com/api/v5/flow/` with the key in an
+`authkey` header, and sends `flow_id` and `template_id` with the same value
+because MSG91's docs and dashboard disagree about which name to use.
+
+One design note worth being able to explain: MSG91 also has a dedicated
+`/otp` endpoint that would generate, store and verify the code for us. This
+app deliberately does not use it. The code is generated with
+`crypto.randomInt`, hashed with bcrypt before storage, expired by a MongoDB
+TTL index and attempt-limited locally — so those security properties stay
+the same whether the code goes out by console, WhatsApp or MSG91. Only the
+delivery channel changes.
 
 ```bash
 npm install twilio      # only if you use a twilio mode
