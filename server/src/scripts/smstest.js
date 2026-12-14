@@ -8,7 +8,7 @@
 require('dotenv').config();
 const {
   toE164, msg91Config, msg91Problems, buildMsg91Body, sendViaMsg91,
-  sendOtpSms, MSG91_ENDPOINT,
+  sendOtpSms, smsProblems, MSG91_ENDPOINT,
 } = require('../utils/sms');
 
 const mask = (s) => (s ? s.slice(0, 4) + '…' + s.slice(-2) : '(empty)');
@@ -76,7 +76,31 @@ const mask = (s) => (s ? s.slice(0, 4) + '…' + s.slice(-2) : '(empty)');
     process.exit(0);
   }
 
-  // twilio / whatsapp go through the normal path
+  // twilio / whatsapp
+  const isWa = mode === 'whatsapp';
+  const from = isWa
+    ? (process.env.TWILIO_WHATSAPP_FROM || 'whatsapp:+14155238886')
+    : process.env.TWILIO_SMS_FROM;
+  console.log(`  account  = ${mask(process.env.TWILIO_ACCOUNT_SID)}`);
+  console.log(`  from     = ${from || '(empty)'}`);
+
+  const missing = smsProblems(mode);
+  if (missing.length) {
+    console.error('\n  Not configured. Still missing:');
+    for (const item of missing) console.error(`    - ${item}`);
+    if (isWa) {
+      console.error('\n  TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN come from');
+      console.error('  console.twilio.com — a free trial is enough.\n');
+    }
+    process.exit(1);
+  }
+
+  if (isWa) {
+    console.log(`\n  Reminder: ${to} must have joined the sandbox first, by`);
+    console.log(`  sending the join phrase to ${from.replace('whatsapp:', '')}`);
+    console.log('  on WhatsApp. Until it does, Twilio accepts nothing.');
+  }
+
   const sent = await sendOtpSms({ email: 'smstest', phone: to }, code, minutes);
   console.log(sent ? '\n  Sent. Check the handset.\n'
                    : '\n  Not sent — see the warning above.\n');

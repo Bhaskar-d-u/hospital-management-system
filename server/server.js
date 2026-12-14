@@ -1,7 +1,7 @@
 require('dotenv').config();
 const app = require('./src/app');
 const { connectDB } = require('./src/config/db');
-const { msg91Problems } = require('./src/utils/sms');
+const { smsProblems } = require('./src/utils/sms');
 
 const PORT = process.env.PORT || 5000;
 
@@ -13,14 +13,12 @@ if (!process.env.JWT_SECRET || process.env.JWT_SECRET.includes('replace-me')) {
 /* Catch a half-filled SMS provider at boot rather than halfway through
    someone's login, where the only symptom is a code that never arrives. */
 const smsMode = (process.env.SMS_MODE || 'console').toLowerCase();
-if (smsMode === 'msg91') {
-  const missing = msg91Problems();
-  if (missing.length) {
-    console.warn(`\n  [sms] SMS_MODE=msg91 but ${missing.join(', ')} `
-               + `${missing.length > 1 ? 'are' : 'is'} empty in .env.`);
-    console.warn('  [sms] Codes will print to this terminal instead.');
-    console.warn('  [sms] Check the settings with: npm run smstest -- 9876543210\n');
-  }
+const smsMissing = smsProblems(smsMode);
+if (smsMissing.length) {
+  console.warn(`\n  [sms] SMS_MODE=${smsMode} but still missing:`);
+  for (const item of smsMissing) console.warn(`          - ${item}`);
+  console.warn('  [sms] Logins still work — codes print to this terminal.');
+  console.warn('  [sms] Check the settings with: npm run smstest -- 9876543210\n');
 }
 
 (async () => {

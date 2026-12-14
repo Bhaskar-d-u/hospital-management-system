@@ -149,6 +149,39 @@ async function sendViaMsg91(to, code, minutes) {
 }
 
 /* ---------------------------------------------------------------------
+   Twilio (sms and whatsapp modes)
+   --------------------------------------------------------------------- */
+
+/** What is stopping a twilio mode from working? Empty array = nothing.
+ *  The package itself counts: it is an optional dependency, so a missing
+ *  install is the most common reason whatsapp mode does nothing. */
+function twilioProblems(mode = 'whatsapp') {
+  const missing = [];
+  if (!process.env.TWILIO_ACCOUNT_SID) missing.push('TWILIO_ACCOUNT_SID');
+  if (!process.env.TWILIO_AUTH_TOKEN) missing.push('TWILIO_AUTH_TOKEN');
+  if (mode === 'whatsapp') {
+    if (!process.env.TWILIO_WHATSAPP_FROM) missing.push('TWILIO_WHATSAPP_FROM');
+  } else if (!process.env.TWILIO_SMS_FROM) {
+    missing.push('TWILIO_SMS_FROM');
+  }
+  try {
+    require.resolve('twilio');
+  } catch {
+    missing.push('the twilio package (npm install twilio)');
+  }
+  return missing;
+}
+
+/** One entry point for every mode, so the boot check and the test script
+ *  do not each need to know which settings belong to which provider. */
+function smsProblems(mode = (process.env.SMS_MODE || 'console').toLowerCase()) {
+  if (mode === 'console') return [];
+  if (mode === 'msg91') return msg91Problems();
+  if (mode === 'twilio' || mode === 'whatsapp') return twilioProblems(mode);
+  return [`SMS_MODE=${mode} is not a mode this app knows`];
+}
+
+/* ---------------------------------------------------------------------
    The one function the rest of the app calls
    --------------------------------------------------------------------- */
 
@@ -202,6 +235,8 @@ async function sendOtpSms(user, code, minutes) {
 module.exports = {
   sendOtpSms,
   toE164,
+  smsProblems,
+  twilioProblems,
   msg91Config,
   msg91Problems,
   buildMsg91Body,
