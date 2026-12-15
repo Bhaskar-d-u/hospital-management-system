@@ -5,7 +5,33 @@ const { ApiError } = require('../middleware/errorHandler');
 const { signToken } = require('../utils/token');
 const { issueOtp, consumeOtp, otpRequiredFor } = require('../utils/otp');
 
-const isDev = () => process.env.NODE_ENV !== 'production';
+function challengeResponse(challenge, purpose) {
+  return {
+    otpRequired: true,
+    purpose,
+    challengeId: challenge.challengeId,
+    expiresInMinutes: challenge.expiresInMinutes,
+    delivery: challenge.delivery,
+    destination: challenge.destination,
+  };
+}
+
+function otpError(result) {
+  const messages = {
+    OTP_INVALID: 'That code is not valid. Start again.',
+    OTP_USED: 'That code has already been used.',
+    OTP_EXPIRED: 'That code has expired. Request a new code.',
+    OTP_LOCKED: 'Too many wrong attempts. Request a new code.',
+    OTP_WRONG: 'Incorrect code.',
+  };
+  return new ApiError(401, messages[result.reason] || 'Code rejected.', result.reason, {
+    attemptsLeft: result.attemptsLeft,
+  });
+}
+
+function isAccountVerified(user) {
+  return user.emailVerified || user.phoneVerified;
+}
 
 /* POST /api/auth/register
    Requirement 3 (store in MongoDB), 4 (bcrypt), 14 (pending approval). */
@@ -16,14 +42,21 @@ async function register(req, res, next) {
     if (!name || !email || !password || !role) {
       throw new ApiError(400, 'Name, email, password and role are all required.', 'MISSING_FIELDS');
     }
+    if (typeof email !== 'string' || typeof password !== 'string') {
+      throw new ApiError(400, 'Enter a valid email address and password.', 'INVALID_INPUT');
+    }
+    if (typeof phone !== 'string' || !phone.trim()) {
+      throw new ApiError(400, 'A phone number is required to receive the verification code.', 'PHONE_REQUIRED');
+    }
     if (!User.ROLES.includes(role)) {
       throw new ApiError(400, `Role must be one of: ${User.ROLES.join(', ')}.`, 'BAD_ROLE');
     }
-    if (String(password).length < 8) {
+    if (password.length < 8) {
       throw new ApiError(400, 'Password must be at least 8 characters.', 'WEAK_PASSWORD');
     }
 
-    /* Requirement 14. Patients are usable immediately; clinical and desk staff
+    /* Requirement 14. Patients can use their account after phone verification;
+       clinical and desk staff
        wait for a human to approve them (see scripts/approve.js). This is the
        whole reason a stranger cannot sign up as a doctor and read patient data. */
     const status = role === 'patient' ? 'active' : 'pending';
@@ -34,6 +67,7 @@ async function register(req, res, next) {
       passwordHash: await User.hashPassword(password), // requirement 4
       role,
       status,
+      emailVerified: false,
       specialization,
       licenseNumber,
       employeeId,
@@ -42,12 +76,39 @@ async function register(req, res, next) {
     // A duplicate email rejects at the unique index and is turned into a 409
     // by errorHandler — requirement 13.
 
+    const challenge = await issueOtp(user, 'registration');
     res.status(201).json({
-      user: user.toPublic(),
-      message:
-        status === 'pending'
-          ? 'Registered. A ' + role + ' account must be approved by an administrator before it can sign in.'
-          : 'Registered. You can sign in now.',
+      ...challengeResponse(challenge, 'registration'),
+      email: user.email,
+      message: 'Account created. Enter the verification code to continue.',
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/* POST /api/auth/resend-registration-otp
+   Password confirmation prevents this endpoint from becoming an OTP-spam
+   or account-enumeration oracle. */
+async function resendRegistrationOtp(req, res, next) {
+  try {
+    const { email, password } = req.body;
+    if (typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password) {
+      throw new ApiError(400, 'Email and password are required.', 'MISSING_FIELDS');
+    }
+
+    const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+passwordHash');
+    const invalid = new ApiError(401, 'Invalid email or password.', 'INVALID_CREDENTIALS');
+    if (!user || !await user.verifyPassword(password)) throw invalid;
+    if (isAccountVerified(user)) {
+      throw new ApiError(409, 'This account has already been verified.', 'ALREADY_VERIFIED');
+    }
+
+    const challenge = await issueOtp(user, 'registration');
+    res.json({
+      ...challengeResponse(challenge, 'registration'),
+      email: user.email,
+      message: 'A new verification code has been sent.',
     });
   } catch (err) {
     next(err);
@@ -59,12 +120,12 @@ async function register(req, res, next) {
 async function login(req, res, next) {
   try {
     const { email, password, role } = req.body;
-    if (!email || !password) {
+    if (typeof email !== 'string' || !email.trim() || typeof password !== 'string' || !password) {
       throw new ApiError(400, 'Email and password are required.', 'MISSING_FIELDS');
     }
 
     /* passwordHash is select:false in the schema, so ask for it explicitly. */
-    const user = await User.findOne({ email: String(email).toLowerCase() }).select('+passwordHash');
+    const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+passwordHash');
 
     /* One message whether the email is unknown or the password is wrong.
        Two different messages would let anyone discover which emails are
@@ -82,6 +143,10 @@ async function login(req, res, next) {
       throw new ApiError(403, `This account is registered as a ${user.role}, not a ${role}.`, 'ROLE_MISMATCH');
     }
 
+    if (!isAccountVerified(user)) {
+      throw new ApiError(403, 'Verify your phone number before signing in.', 'CONTACT_NOT_VERIFIED');
+    }
+
     // Requirement 14 again — approval is enforced at login, not just signup.
     if (user.status === 'pending') {
       throw new ApiError(403, 'Your account is awaiting administrator approval.', 'ACCOUNT_PENDING');
@@ -92,15 +157,10 @@ async function login(req, res, next) {
 
     /* --- the OTP branch --- */
     if (otpRequiredFor(user.role)) {
-      const { challengeId, code, expiresInMinutes, previewUrl } = await issueOtp(user);
+      const challenge = await issueOtp(user, 'login');
       return res.status(200).json({
-        otpRequired: true,
-        challengeId,
-        expiresInMinutes,
-        message: `We sent a 6-digit code. It expires in ${expiresInMinutes} minutes.`,
-        // Development convenience ONLY. Guarded so they can never leak in prod.
-        devCode: isDev() ? code : undefined,
-        previewUrl: isDev() ? previewUrl : undefined,
+        ...challengeResponse(challenge, 'login'),
+        message: `We sent a 6-digit code. It expires in ${challenge.expiresInMinutes} minutes.`,
       });
     }
 
@@ -117,26 +177,15 @@ async function login(req, res, next) {
 async function verifyOtp(req, res, next) {
   try {
     const { challengeId, code } = req.body;
-    if (!challengeId || !code) {
-      throw new ApiError(400, 'challengeId and code are both required.', 'MISSING_FIELDS');
+    if (typeof challengeId !== 'string' || typeof code !== 'string' || !/^\d{6}$/.test(code)) {
+      throw new ApiError(400, 'A challenge ID and 6-digit code are required.', 'INVALID_INPUT');
     }
 
-    const result = await consumeOtp(challengeId, code);
-    if (!result.ok) {
-      const messages = {
-        OTP_INVALID: 'That code is not valid. Start the sign-in again.',
-        OTP_USED: 'That code has already been used.',
-        OTP_EXPIRED: 'That code has expired. Start the sign-in again.',
-        OTP_LOCKED: 'Too many wrong attempts. Start the sign-in again.',
-        OTP_WRONG: 'Incorrect code.',
-      };
-      throw new ApiError(401, messages[result.reason] || 'Code rejected.', result.reason, {
-        attemptsLeft: result.attemptsLeft,
-      });
-    }
+    const result = await consumeOtp(challengeId, code, 'login');
+    if (!result.ok) throw otpError(result);
 
     const user = await User.findById(result.record.userId);
-    if (!user || user.status !== 'active') {
+    if (!user || !isAccountVerified(user) || user.status !== 'active') {
       throw new ApiError(403, 'This account is not active.', 'ACCOUNT_NOT_ACTIVE');
     }
 
@@ -144,6 +193,36 @@ async function verifyOtp(req, res, next) {
     await user.save();
 
     res.json({ token: signToken(user), user: user.toPublic() });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/* POST /api/auth/verify-registration — mark the registration contact verified without
+   creating a login session. Staff still need the separate admin approval. */
+async function verifyRegistration(req, res, next) {
+  try {
+    const { challengeId, code } = req.body;
+    if (typeof challengeId !== 'string' || typeof code !== 'string' || !/^\d{6}$/.test(code)) {
+      throw new ApiError(400, 'A challenge ID and 6-digit code are required.', 'INVALID_INPUT');
+    }
+
+    const result = await consumeOtp(challengeId, code, 'registration');
+    if (!result.ok) throw otpError(result);
+
+    const user = await User.findById(result.record.userId);
+    if (!user) throw new ApiError(404, 'Account not found.', 'USER_GONE');
+    if (isAccountVerified(user)) {
+      throw new ApiError(409, 'This account has already been verified.', 'ALREADY_VERIFIED');
+    }
+
+    user.phoneVerified = true;
+    await user.save();
+
+    const message = user.status === 'pending'
+      ? `Phone verified. Your ${user.role} account is awaiting administrator approval.`
+      : 'Phone verified. You can now sign in.';
+    res.json({ user: user.toPublic(), message, verificationMethod: 'phone' });
   } catch (err) {
     next(err);
   }
@@ -162,4 +241,12 @@ async function logout(_req, res) {
   res.json({ message: 'Signed out. Discard the token on the client.' });
 }
 
-module.exports = { register, login, verifyOtp, me, logout };
+module.exports = {
+  register,
+  resendRegistrationOtp,
+  login,
+  verifyOtp,
+  verifyRegistration,
+  me,
+  logout,
+};

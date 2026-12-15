@@ -11,8 +11,14 @@ const bcrypt = require('bcryptjs');
 const otpSchema = new mongoose.Schema(
   {
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
-    codeHash: { type: String, required: true },
-    purpose: { type: String, enum: ['login'], default: 'login' },
+    codeHash: {
+      type: String,
+      required: function () { return this.provider !== 'msg91-widget'; },
+    },
+    provider: { type: String, enum: ['local', 'msg91', 'msg91-widget'], default: 'msg91' },
+    reqId: String,
+    phone: String,
+    purpose: { type: String, enum: ['login', 'registration'], default: 'login' },
     attempts: { type: Number, default: 0 },
     consumedAt: Date,
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useParams, Link, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, Link, useSearchParams, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 const LABEL = { doctor: 'Doctor', receptionist: 'Receptionist', patient: 'Patient' };
@@ -7,8 +7,9 @@ const LABEL = { doctor: 'Doctor', receptionist: 'Receptionist', patient: 'Patien
 export default function Login() {
   const { role } = useParams();                 // from the URL: /login/doctor
   const navigate = useNavigate();
+  const location = useLocation();
   const [params] = useSearchParams();
-  const { login, errMessage } = useAuth();
+  const { login, resendRegistrationOtp, errMessage } = useAuth();
 
   const [form, setForm] = useState({ email: '', password: '' });
   const [error, setError] = useState(params.get('reason') === 'TOKEN_EXPIRED'
@@ -28,15 +29,28 @@ export default function Login() {
       if (result.otpRequired) {
         navigate('/verify-otp', {
           state: { challengeId: result.challengeId, email: form.email, role,
-                   devCode: result.devCode, previewUrl: result.previewUrl,
-                   expiresInMinutes: result.expiresInMinutes },
+                   expiresInMinutes: result.expiresInMinutes, returnTo: location.state?.from },
         });
         return;
       }
 
-      navigate(`/${result.user.role}`, { replace: true });   // requirement 9
+      const returnTo = location.state?.from;
+      navigate(returnTo ? `${returnTo.pathname}${returnTo.search || ''}` :
+        `/${result.user.role}`, { replace: true });
     } catch (err) {
-      setError(errMessage(err, 'Could not sign in.'));
+      if (['CONTACT_NOT_VERIFIED', 'EMAIL_NOT_VERIFIED'].includes(err.response?.data?.error?.code)) {
+        try {
+          const challenge = await resendRegistrationOtp(form.email, form.password);
+          navigate('/verify-otp', {
+            state: { ...challenge, email: form.email, role, purpose: 'registration' },
+          });
+          return;
+        } catch (resendError) {
+          setError(errMessage(resendError, 'Could not send a new verification code.'));
+        }
+      } else {
+        setError(errMessage(err, 'Could not sign in.'));
+      }
     } finally {
       setBusy(false);
     }
@@ -51,7 +65,7 @@ export default function Login() {
 
         {error && <p className="alert" role="alert">{error}</p>}
 
-        <form onSubmit={submit} noValidate>
+        <form onSubmit={submit}>
           <label htmlFor="email">Email</label>
           <input id="email" name="email" type="email" value={form.email}
                  onChange={change} autoComplete="username" required />

@@ -58,16 +58,26 @@ Open **http://localhost:5173**.
 
 ---
 
-## The OTP step
+## Signup verification and login OTP
+
+Every new account is created unverified and receives an OTP by phone. The user
+enters it on the verification screen; only then can they sign in. The
+registration challenge is separate from the optional login OTP challenge.
+Doctor and receptionist accounts remain pending administrator approval after
+their phone is verified. Existing demo accounts are already verified.
+
+If a registration code expires, try signing in again with the same credentials
+to request a fresh code.
 
 Roles listed in `OTP_ROLES` (default `patient`) need a 6-digit code after their
 password:
 
 1. `POST /auth/login` checks the password and returns `{ otpRequired, challengeId }` — **no token yet**.
-2. The code is printed in the **backend terminal** (and, in development only, returned as `devCode` so the browser can show it).
+2. The code is delivered to the account's phone through MSG91. It is never printed or returned by the API.
 3. `POST /auth/verify-otp` with the challenge id and the code returns the JWT.
 
-The code is hashed before storage, expires after `OTP_TTL_MINUTES`, allows
+The MSG91 Flow code is hashed before storage; Widget challenges store the
+provider request ID. Challenges expire after `OTP_TTL_MINUTES`, allow
 `OTP_MAX_ATTEMPTS` guesses, and cannot be replayed once used.
 
 To put another role behind OTP, edit `server/.env`:
@@ -76,68 +86,17 @@ To put another role behind OTP, edit `server/.env`:
 OTP_ROLES=patient,receptionist
 ```
 
-### Where the code is delivered — `MAIL_MODE`
+### OTP delivery — MSG91 phone only
 
-All three options are free.
+Authentication OTPs are sent only to the user's registered phone through
+MSG91. Email, console, Twilio, and development-code fallbacks are disabled.
+Registration requires a phone number. Set `SMS_MODE=msg91-widget` to use the
+configured MSG91 OTP Widget, or `SMS_MODE=msg91` for a configured MSG91 Flow.
+If MSG91 refuses or cannot deliver a code, the API reports the error rather
+than creating a local or email OTP.
 
-| Mode | Setup needed | What happens | Good for |
-|---|---|---|---|
-| `console` | none | Printed in the backend terminal | Offline work |
-| `ethereal` | **none** | Really sends the email to a throwaway mailbox and prints a URL to open it | **Demos** |
-| `smtp` | your own account | Sends through a real server | Reaching a real inbox |
-
-**Ethereal** is the one to use for a demo: no signup, no account, no card.
-nodemailer creates a disposable mailbox at run time, sends the message, and
-logs a link. The OTP screen shows that link too, so you can open the actual
-email on screen.
-
-```
-MAIL_MODE=ethereal
-```
-
-**smtp** works with anything that speaks SMTP. Free choices:
-
-| Service | Free tier | Note |
-|---|---|---|
-| **Mailpit** (open source) | unlimited, local | `brew install mailpit`, run `mailpit`, inbox at `localhost:8025`. Works offline. Host `localhost`, port `1025`, no auth |
-| **Gmail** | 500/day | Needs 2FA on and an **App Password** — not your normal password. Host `smtp.gmail.com`, port 587 |
-| **Brevo** | 300/day | Free account, SMTP credentials in the dashboard |
-| **Mailtrap** | 100/month | Catches mail in a test inbox instead of delivering |
-
-Put the credentials in `server/.env` (which is gitignored) — never in code:
-
-```
-MAIL_MODE=smtp
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=you@gmail.com
-SMTP_PASS=your-16-char-app-password
-```
-
-If mail fails for any reason the code is still printed to the terminal, so a
-login can never be blocked by an email problem.
-
----
-
-### OTP on a mobile — `SMS_MODE`
-
-Be aware of the real constraint: **transactional SMS in India is not free.**
-TRAI requires DLT registration — you register the entity, sender id and the
-exact message template with a paid provider (MSG91, Fast2SMS, Gupshup), which
-takes days to approve.
-
-What works today without that:
-
-| Mode | Cost | Reaches | Setup |
-|---|---|---|---|
-| `console` | free | your terminal | none (default) |
-| `whatsapp` | free | any number that joined Twilio's sandbox | Twilio account, no DLT |
-| `twilio` | free trial credit | only numbers **verified** in your Twilio console | Twilio account |
-| `msg91` | paid | any Indian number | MSG91 **live** account + DLT approval |
-
-For a demo, **WhatsApp sandbox** is usually the easiest "it arrived on my
-phone" result, and plain `twilio` SMS works fine for texting your own verified
-number.
+Transactional SMS in India may require a live MSG91 account and approved DLT
+registration. Widget settings must allow mobile OTP requests.
 
 ### Checking a provider without logging in
 
@@ -163,7 +122,8 @@ message is delivered:
    message template. This is a TRAI requirement on every Indian sender, not
    an MSG91 rule, and approval takes days.
 
-Until both hold, use `whatsapp` or `console`.
+Until both hold, MSG91 delivery fails explicitly; the app does not fall back
+to email or a development code.
 
 ```
 SMS_MODE=msg91
@@ -183,29 +143,31 @@ The app posts to `https://control.msg91.com/api/v5/flow/` with the key in an
 `authkey` header, and sends `flow_id` and `template_id` with the same value
 because MSG91's docs and dashboard disagree about which name to use.
 
-One design note worth being able to explain: MSG91 also has a dedicated
-`/otp` endpoint that would generate, store and verify the code for us. This
-app deliberately does not use it. The code is generated with
-`crypto.randomInt`, hashed with bcrypt before storage, expired by a MongoDB
-TTL index and attempt-limited locally — so those security properties stay
-the same whether the code goes out by console, WhatsApp or MSG91. Only the
-delivery channel changes.
+With MSG91 Flow, the app generates the code with `crypto.randomInt`, hashes
+it with bcrypt before storage, and applies expiry and attempt limits locally.
+MSG91 Widget challenges instead delegate code generation and verification to
+MSG91.
 
-```bash
-npm install twilio      # only if you use a twilio mode
-```
+#### MSG91 OTP Widget
 
-```
-SMS_MODE=whatsapp
-TWILIO_ACCOUNT_SID=ACxxxxxxxx
-TWILIO_AUTH_TOKEN=your-token
-TWILIO_WHATSAPP_FROM=whatsapp:+14155238886
-```
+The OTP Widget is a separate integration from MSG91 Flow. To use it, set
+`SMS_MODE=msg91-widget` in `server/.env`. Add `MSG91_WIDGET_ID` and
+`MSG91_TOKEN_AUTH` there, or keep the existing `WIDGET_ID` and `TOKEN_AUTH`
+in the repository-root `.env` (the server imports only those two Widget
+settings). The AuthKey and Flow ID are not substitutes for these values.
 
-The patient's `phone` field is used as the destination and is normalised to
+The backend asks the Widget to send the code and verifies it against the
+Widget request ID. The Widget owns code generation and expiry;
+`OTP_TTL_MINUTES` should match its expiry. Enable mobile OTP requests in the
+Widget settings and disable invisible OTP. A phone number is required; there
+is no email or development-code fallback.
+
+`npm run smstest -- 9876543210` sends a real test OTP to that number when
+`SMS_MODE=msg91-widget`; only run it when you intend to send a message.
+
+The account's `phone` field is used as the destination and is normalised to
 E.164 (`9876543210` → `+919876543210`), with the country from
-`SMS_DEFAULT_COUNTRY`. Email and SMS are attempted in parallel and neither can
-block the other or the login.
+`SMS_DEFAULT_COUNTRY`.
 
 ---
 

@@ -1,6 +1,14 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
-const { register, login, verifyOtp, me, logout } = require('../controllers/authController');
+const {
+  register,
+  resendRegistrationOtp,
+  login,
+  verifyOtp,
+  verifyRegistration,
+  me,
+  logout,
+} = require('../controllers/authController');
 const { authenticate } = require('../middleware/auth');
 
 const router = express.Router();
@@ -21,8 +29,10 @@ const authLimiter = rateLimit({
 });
 
 router.post('/register', authLimiter, register);
+router.post('/resend-registration-otp', authLimiter, resendRegistrationOtp);
 router.post('/login', authLimiter, login);
 router.post('/verify-otp', authLimiter, verifyOtp);
+router.post('/verify-registration', authLimiter, verifyRegistration);
 
 router.get('/me', authenticate, me);     // needs a valid token
 router.post('/logout', authenticate, logout);

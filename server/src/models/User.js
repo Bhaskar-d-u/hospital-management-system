@@ -11,8 +11,7 @@ const ROLES = ['doctor', 'receptionist', 'patient'];
 /* Requirement 14: doctors and receptionists must not be able to use the
    system the moment they sign up — a stranger could claim to be a doctor.
    They land in 'pending' and a human with server access approves them.
-   Patients are 'active' immediately: a patient account can only see its
-   own data, so self-registration is safe. */
+   Patients are active after verifying their email address or phone number. */
 const STATUSES = ['pending', 'active', 'rejected'];
 
 const userSchema = new mongoose.Schema(
@@ -38,6 +37,8 @@ const userSchema = new mongoose.Schema(
     role: { type: String, enum: ROLES, required: true, index: true },
 
     status: { type: String, enum: STATUSES, required: true, default: 'pending', index: true },
+    emailVerified: { type: Boolean, default: true },
+    phoneVerified: { type: Boolean, default: false },
 
     // --- role-specific fields, validated only when that role applies ---
     specialization: {
@@ -83,6 +84,8 @@ userSchema.methods.toPublic = function () {
     email: this.email,
     role: this.role,
     status: this.status,
+    emailVerified: this.emailVerified,
+    phoneVerified: this.phoneVerified,
     specialization: this.specialization,
     employeeId: this.employeeId,
     createdAt: this.createdAt,

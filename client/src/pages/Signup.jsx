@@ -14,7 +14,6 @@ export default function Signup() {
     specialization: '', licenseNumber: '', employeeId: '', phone: '',
   });
   const [error, setError] = useState('');
-  const [done, setDone] = useState(null);
   const [busy, setBusy] = useState(false);
 
   const change = (e) => setForm({ ...form, [e.target.name]: e.target.value });
@@ -27,41 +26,18 @@ export default function Signup() {
 
     setBusy(true);
     try {
-      const data = await register({ ...form, role });
-      setDone(data);                                   // show the result screen
+      const challenge = await register({ ...form, role });
+      navigate('/verify-otp', {
+        state: { ...challenge, email: form.email, role, purpose: 'registration' },
+      });
     } catch (err) {
-      setError(errMessage(err, 'Could not register.'));
+      const code = err.response?.data?.error?.code;
+      setError(code === 'EMAIL_TAKEN'
+        ? 'An account already uses this email. If it is not verified, sign in to request a new code.'
+        : errMessage(err, 'Could not register.'));
     } finally {
       setBusy(false);
     }
-  }
-
-  /* Requirement 14 made visible: a doctor or receptionist is told plainly
-     that an administrator still has to approve them. */
-  if (done) {
-    const pending = done.user.status === 'pending';
-    return (
-      <div className="auth-page">
-        <div className="auth-box">
-          <p className="eyebrow">{pending ? 'Awaiting approval' : 'Account created'}</p>
-          <h1>{pending ? 'Almost there' : 'You are registered'}</h1>
-          <p className={pending ? 'alert warn' : 'alert ok'} role="status">{done.message}</p>
-          {pending ? (
-            <>
-              <p className="muted small">
-                An administrator approves {role} accounts from a terminal on the
-                server. The whole command, including the folder:
-              </p>
-              <pre className="cmd">cd ~/Desktop/hospital-ms/server{'\n'}npm run approve -- {done.user.email}</pre>
-              <p className="muted small">You cannot sign in until that has been run.</p>
-            </>
-          ) : (
-            <Link className="btn full" to={`/login/${role}`}>Go to sign in</Link>
-          )}
-          <p className="muted small"><Link to="/">Back to the hospital home page</Link></p>
-        </div>
-      </div>
-    );
   }
 
   return (
@@ -70,15 +46,20 @@ export default function Signup() {
       <div className="auth-box">
         <p className="eyebrow">{LABEL[role]} registration</p>
         <h1>Create your account</h1>
+        <p className="muted small">We’ll send a one-time code to your phone to verify your account.</p>
 
         {error && <p className="alert" role="alert">{error}</p>}
 
-        <form onSubmit={submit} noValidate>
+        <form onSubmit={submit}>
           <label htmlFor="name">Full name</label>
           <input id="name" name="name" value={form.name} onChange={change} required />
 
           <label htmlFor="email">Email</label>
           <input id="email" name="email" type="email" value={form.email} onChange={change} required />
+
+          <label htmlFor="phone">Phone</label>
+          <input id="phone" name="phone" type="tel" value={form.phone} onChange={change}
+                 placeholder="+91 90000 00000" autoComplete="tel" required />
 
           {role === 'doctor' && (
             <>
@@ -99,16 +80,8 @@ export default function Signup() {
             </>
           )}
 
-          {role === 'patient' && (
-            <>
-              <label htmlFor="phone">Phone</label>
-              <input id="phone" name="phone" value={form.phone} onChange={change}
-                     placeholder="+91 90000 00000" />
-            </>
-          )}
-
           <label htmlFor="password">Password</label>
-          <input id="password" name="password" type="password" value={form.password}
+          <input id="password" name="password" type="password" minLength={8} value={form.password}
                  onChange={change} autoComplete="new-password" required />
 
           <label htmlFor="confirm">Confirm password</label>

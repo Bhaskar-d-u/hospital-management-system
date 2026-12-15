@@ -5,10 +5,11 @@
    Usage:  npm run smstest -- 9876543210
            npm run smstest -- +919876543210
 */
-require('dotenv').config();
+require('../config/loadEnv')();
 const {
   toE164, msg91Config, msg91Problems, buildMsg91Body, sendViaMsg91,
-  sendOtpSms, smsProblems, MSG91_ENDPOINT,
+  msg91WidgetConfig, msg91WidgetProblems, sendViaMsg91Widget,
+  sendOtpSms, smsProblems, MSG91_ENDPOINT, MSG91_WIDGET_SEND_ENDPOINT,
 } = require('../utils/sms');
 
 const mask = (s) => (s ? s.slice(0, 4) + '…' + s.slice(-2) : '(empty)');
@@ -30,7 +31,7 @@ const mask = (s) => (s ? s.slice(0, 4) + '…' + s.slice(-2) : '(empty)');
 
   if (mode === 'console') {
     console.log('\n  Nothing will be sent: SMS_MODE is console.');
-    console.log('  Set SMS_MODE=msg91 (or whatsapp) in server/.env first.\n');
+    console.log('  Set SMS_MODE=msg91, msg91-widget or whatsapp in server/.env first.\n');
     process.exit(0);
   }
 
@@ -71,6 +72,31 @@ const mask = (s) => (s ? s.slice(0, 4) + '…' + s.slice(-2) : '(empty)');
       console.error('    "sender id missing"    - MSG91_SENDER_ID is wrong');
       console.error('    "Authentication failed" - MSG91_AUTHKEY is wrong');
       console.error('    "invalid mobile no"    - the number is not in E.164\n');
+      process.exit(1);
+    }
+    process.exit(0);
+  }
+
+  if (mode === 'msg91-widget') {
+    const cfg = msg91WidgetConfig();
+    const missing = msg91WidgetProblems(cfg);
+    console.log(`  endpoint   = ${MSG91_WIDGET_SEND_ENDPOINT}`);
+    console.log(`  widget id  = ${mask(cfg.widgetId)}`);
+    console.log(`  token auth = ${mask(cfg.tokenAuth)}`);
+    if (missing.length) {
+      console.error(`\n  Not configured. Missing: ${missing.join(', ')}`);
+      console.error('  Fill these in server/.env, then run this again.\n');
+      process.exit(1);
+    }
+
+    try {
+      const reqId = await sendViaMsg91Widget(to);
+      console.log(`\n  MSG91 Widget accepted the request (${reqId}).`);
+      console.log('  Accepted means the request was queued, not necessarily delivered.');
+      console.log('  Check that the account is live, the number is valid, and');
+      console.log('  invisible OTP and captcha are disabled in the Widget settings.\n');
+    } catch (err) {
+      console.error(`\n  MSG91 Widget refused the request: ${err.message}\n`);
       process.exit(1);
     }
     process.exit(0);

@@ -27,10 +27,16 @@
                whole OTP lifecycle to their /otp endpoint. That way the
                security properties do not change when the channel does.
 
+     msg91-widget  MSG91 OTP Widget owns code generation and verification.
+                   The server stores its request id and verifies the code
+                   with MSG91; no OTP is exposed in development responses.
+
    The twilio package is only loaded if you pick a twilio mode, so you do not
    need it installed unless you use it:  npm install twilio */
 
 const MSG91_ENDPOINT = 'https://control.msg91.com/api/v5/flow/';
+const MSG91_WIDGET_SEND_ENDPOINT = 'https://control.msg91.com/api/v5/widget/sendOtpMobile';
+const MSG91_WIDGET_VERIFY_ENDPOINT = 'https://control.msg91.com/api/v5/widget/verifyOtp';
 
 let client = null;
 
@@ -88,6 +94,97 @@ function msg91Problems(cfg = msg91Config()) {
   if (!cfg.flowId) missing.push('MSG91_FLOW_ID');
   if (!cfg.sender) missing.push('MSG91_SENDER_ID');
   return missing;
+}
+
+function msg91WidgetConfig() {
+  return {
+    widgetId: process.env.MSG91_WIDGET_ID || process.env.WIDGET_ID || '',
+    tokenAuth: process.env.MSG91_TOKEN_AUTH || process.env.TOKEN_AUTH || '',
+  };
+}
+
+function msg91WidgetProblems(cfg = msg91WidgetConfig()) {
+  const missing = [];
+  if (!cfg.widgetId) missing.push('MSG91_WIDGET_ID');
+  if (!cfg.tokenAuth) missing.push('MSG91_TOKEN_AUTH');
+  return missing;
+}
+
+async function postMsg91Widget(endpoint, payload, action) {
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  const raw = await response.text();
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    throw new Error(`MSG91 Widget ${action} returned an invalid response (HTTP ${response.status}).`);
+  }
+
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error(`MSG91 Widget ${action} returned an invalid response.`);
+  }
+  if (!response.ok) {
+    const message = typeof data.message === 'string' ? data.message : `HTTP ${response.status}`;
+    throw new Error(`MSG91 Widget ${action} failed: ${message}`);
+  }
+  return data;
+}
+
+async function sendViaMsg91Widget(to) {
+  const cfg = msg91WidgetConfig();
+  const missing = msg91WidgetProblems(cfg);
+  if (missing.length) {
+    throw new Error(`MSG91 Widget is not configured — set ${missing.join(', ')} in server/.env.`);
+  }
+
+  const recipient = toE164(to, process.env.SMS_DEFAULT_COUNTRY || '+91');
+  if (!recipient) throw new Error('A valid phone number is required for MSG91 Widget OTP.');
+
+  const data = await postMsg91Widget(MSG91_WIDGET_SEND_ENDPOINT, {
+    widgetId: cfg.widgetId,
+    tokenAuth: cfg.tokenAuth,
+    identifier: recipient.replace(/^\+/, ''),
+  }, 'send OTP');
+
+  if (data.type !== 'success') {
+    const message = typeof data.message === 'string' ? data.message : 'request rejected';
+    throw new Error(`MSG91 Widget could not send the OTP: ${message}`);
+  }
+  if (data['access-token'] || data.invisibleVerified) {
+    throw new Error(
+      'MSG91 Widget returned an invisible verification token instead of an OTP. Disable invisible OTP in the Widget settings.'
+    );
+  }
+
+  const reqId = typeof data.reqId === 'string' ? data.reqId : data.message;
+  if (typeof reqId !== 'string' || !reqId.trim()) {
+    throw new Error(
+      'MSG91 Widget did not return an OTP request ID. Disable invisible OTP in the Widget settings and try again.'
+    );
+  }
+  return reqId.trim();
+}
+
+async function verifyViaMsg91Widget(reqId, code) {
+  const cfg = msg91WidgetConfig();
+  const missing = msg91WidgetProblems(cfg);
+  if (missing.length) {
+    throw new Error(`MSG91 Widget is not configured — set ${missing.join(', ')} in server/.env.`);
+  }
+
+  const data = await postMsg91Widget(MSG91_WIDGET_VERIFY_ENDPOINT, {
+    widgetId: cfg.widgetId,
+    tokenAuth: cfg.tokenAuth,
+    reqId,
+    otp: code,
+  }, 'verify OTP');
+
+  return data.type === 'success' || Boolean(data['access-token']);
 }
 
 /** Build the request body. Pure — no network — so it can be tested. */
@@ -177,6 +274,7 @@ function twilioProblems(mode = 'whatsapp') {
 function smsProblems(mode = (process.env.SMS_MODE || 'console').toLowerCase()) {
   if (mode === 'console') return [];
   if (mode === 'msg91') return msg91Problems();
+  if (mode === 'msg91-widget') return msg91WidgetProblems();
   if (mode === 'twilio' || mode === 'whatsapp') return twilioProblems(mode);
   return [`SMS_MODE=${mode} is not a mode this app knows`];
 }
@@ -185,10 +283,11 @@ function smsProblems(mode = (process.env.SMS_MODE || 'console').toLowerCase()) {
    The one function the rest of the app calls
    --------------------------------------------------------------------- */
 
-/** Send the code by SMS or WhatsApp. Never throws — returns true/false. */
-async function sendOtpSms(user, code, minutes) {
+/** Send the locally generated code by SMS or WhatsApp. Never throws — returns true/false. */
+async function sendOtpSms(user, code, minutes, purpose = 'login') {
   const mode = (process.env.SMS_MODE || 'console').toLowerCase();
   if (mode === 'console') return false;
+  if (mode === 'msg91-widget') return false;
 
   const to = toE164(user.phone, process.env.SMS_DEFAULT_COUNTRY || '+91');
   if (!to) {
@@ -196,7 +295,8 @@ async function sendOtpSms(user, code, minutes) {
     return false;
   }
 
-  const body = `${code} is your Apollo City Hospital sign-in code. `
+  const action = purpose === 'registration' ? 'account verification' : 'sign-in';
+  const body = `${code} is your Apollo City Hospital ${action} code. `
              + `It expires in ${minutes} minutes.`;
 
   try {
@@ -226,7 +326,7 @@ async function sendOtpSms(user, code, minutes) {
     console.log(`  [sms] ${isWa ? 'WhatsApp' : 'SMS'} sent to ${to} (sid ${msg.sid})\n`);
     return true;
   } catch (err) {
-    // A failed text must never stop a login — the code is printed anyway.
+    // A failed text must never stop verification or login; the code is printed.
     console.warn(`  [sms] could not send (${err.message}). The code above still works.\n`);
     return false;
   }
@@ -239,7 +339,13 @@ module.exports = {
   twilioProblems,
   msg91Config,
   msg91Problems,
+  msg91WidgetConfig,
+  msg91WidgetProblems,
+  sendViaMsg91Widget,
+  verifyViaMsg91Widget,
   buildMsg91Body,
   sendViaMsg91,
   MSG91_ENDPOINT,
+  MSG91_WIDGET_SEND_ENDPOINT,
+  MSG91_WIDGET_VERIFY_ENDPOINT,
 };

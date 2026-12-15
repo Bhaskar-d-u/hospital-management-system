@@ -38,6 +38,9 @@ async function authenticate(req, _res, next) {
        who was suspended one minute ago would keep working for the next hour. */
     const user = await User.findById(payload.sub);
     if (!user) throw new ApiError(401, 'Account no longer exists.', 'USER_GONE');
+    if (!user.emailVerified && !user.phoneVerified) {
+      throw new ApiError(403, 'Verify your email address or phone number before using this account.', 'CONTACT_NOT_VERIFIED');
+    }
     if (user.status !== 'active') {
       throw new ApiError(403, 'This account is not active.', 'ACCOUNT_NOT_ACTIVE');
     }

@@ -1,4 +1,4 @@
-require('dotenv').config();
+require('./src/config/loadEnv')();
 const app = require('./src/app');
 const { connectDB } = require('./src/config/db');
 const { smsProblems } = require('./src/utils/sms');
@@ -17,7 +17,7 @@ const smsMissing = smsProblems(smsMode);
 if (smsMissing.length) {
   console.warn(`\n  [sms] SMS_MODE=${smsMode} but still missing:`);
   for (const item of smsMissing) console.warn(`          - ${item}`);
-  console.warn('  [sms] Logins still work — codes print to this terminal.');
+  console.warn('  [sms] OTP delivery may fail until these settings are complete.');
   console.warn('  [sms] Check the settings with: npm run smstest -- 9876543210\n');
 }
 

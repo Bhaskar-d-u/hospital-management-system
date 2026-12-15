@@ -42,6 +42,16 @@ export function AuthProvider({ children }) {
     return data;
   }, []);
 
+  const verifyRegistrationOtp = useCallback(async (challengeId, code) => {
+    const { data } = await api.post('/auth/verify-registration', { challengeId, code });
+    return data;
+  }, []);
+
+  const resendRegistrationOtp = useCallback(async (email, password) => {
+    const { data } = await api.post('/auth/resend-registration-otp', { email, password });
+    return data;
+  }, []);
+
   const register = useCallback(async (payload) => {
     const { data } = await api.post('/auth/register', payload);
     return data;
@@ -57,7 +67,9 @@ export function AuthProvider({ children }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, verifyOtp, register, logout, errMessage }}>
+    <AuthContext.Provider value={{
+      user, loading, login, verifyOtp, verifyRegistrationOtp, resendRegistrationOtp, register, logout, errMessage,
+    }}>
       {children}
     </AuthContext.Provider>
   );
