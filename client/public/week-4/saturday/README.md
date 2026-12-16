@@ -2,7 +2,8 @@
 
 - **Learn:** Apply the month's JavaScript skills in complete projects.
 - **Do:** Build and deploy a to-do app and a weather app in plain JavaScript.
-**Status:** Built locally; GitHub Pages deployment is being configured
+
+**Status:** Complete; deployed to GitHub Pages
 
 ## Projects
 
@@ -23,3 +24,7 @@ Download the [Saturday Word notes with all project source code](./week-4-saturda
 Both projects are static and require no server-side configuration. The
 repository's GitHub Pages workflow publishes the Week 4 folder when its changes
 are pushed to `main`.
+
+- [Week 4 roadmap](https://sainik3699.github.io/hospital-management-system/week-4/index.html)
+- [Live to-do app](https://sainik3699.github.io/hospital-management-system/week-4/saturday/todo/index.html)
+- [Live weather app](https://sainik3699.github.io/hospital-management-system/week-4/saturday/weather/index.html)
