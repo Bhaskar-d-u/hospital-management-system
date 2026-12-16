@@ -305,3 +305,6 @@ on the page — an httpOnly cookie with a refresh token is the better production
 answer; there is no token revocation list, so logout only discards the client's
 copy; OTP delivery is console-only until an email or SMS provider is wired into
 `utils/otp.js`; HTTPS is assumed to be handled by whatever sits in front.
+
+## CI/CD Automation
+Deployment is automated using GitHub Actions to AWS EC2.
