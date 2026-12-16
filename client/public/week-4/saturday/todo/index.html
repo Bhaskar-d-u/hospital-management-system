@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Week 4 Saturday - Plain JavaScript To-Do</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font: 16px/1.5 system-ui, sans-serif;
+        color: #17324b;
+        background: #f3f8fa;
+      }
+
+      * { box-sizing: border-box; }
+
+      body { margin: 0; padding: 40px 18px; }
+
+      main {
+        width: min(100%, 700px);
+        margin: 0 auto;
+        padding: 26px;
+        border: 1px solid #dce8ed;
+        border-radius: 16px;
+        background: white;
+        box-shadow: 0 16px 40px rgb(23 50 75 / 7%);
+      }
+
+      .eyebrow {
+        margin: 0 0 6px;
+        color: #08758e;
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      h1 { margin: 0; font-size: clamp(1.8rem, 5vw, 2.5rem); }
+      .intro { margin: 8px 0 20px; color: #5b7182; }
+      form { display: flex; gap: 10px; }
+      label[for="task-input"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+
+      input[type="text"] {
+        min-width: 0;
+        flex: 1;
+        padding: 10px 11px;
+        border: 1px solid #cad9e0;
+        border-radius: 8px;
+        font: inherit;
+      }
+
+      button {
+        padding: 9px 13px;
+        border: 0;
+        border-radius: 8px;
+        color: white;
+        background: #08758e;
+        font: inherit;
+        font-weight: 650;
+        cursor: pointer;
+      }
+
+      button:hover { background: #075f73; }
+      button:focus-visible, input:focus-visible { outline: 3px solid #69c5d5; outline-offset: 2px; }
+      #save-status { min-height: 24px; margin: 13px 0; color: #5b7182; }
+
+      .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 12px; }
+      .filters button { color: #17324b; background: #e8f0f3; }
+      .filters button[aria-pressed="true"] { color: white; background: #08758e; }
+      #task-count { margin: 0 0 9px; color: #5b7182; font-size: 0.9rem; }
+
+      #task-list {
+        display: grid;
+        gap: 9px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .task-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 11px;
+        border: 1px solid #e2ebef;
+        border-radius: 9px;
+      }
+
+      .task-label {
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        gap: 10px;
+        overflow-wrap: anywhere;
+      }
+
+      .task-label input { flex: 0 0 auto; width: 18px; height: 18px; accent-color: #08758e; }
+      .task-label span.completed { color: #71818d; text-decoration: line-through; }
+      .remove-button { flex: 0 0 auto; padding: 6px 10px; color: #17324b; background: #e8f0f3; }
+      .remove-button:hover { background: #dce8ed; }
+      #empty-state { margin: 14px 0 0; color: #5b7182; }
+      .footer { margin: 20px 0 0; }
+      a { color: #08758e; font-weight: 650; }
+
+      @media (max-width: 480px) {
+        body { padding: 20px 12px; }
+        main { padding: 20px 16px; }
+        form { align-items: stretch; flex-direction: column; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="eyebrow">Week 4 / Saturday</p>
+        <h1>My to-do list</h1>
+        <p class="intro">
+          Add tasks, mark them complete, and filter the list. Your tasks are saved
+          in this browser and stay here after a refresh.
+        </p>
+      </header>
+
+      <form id="task-form">
+        <label for="task-input">New task</label>
+        <input id="task-input" name="task" type="text" maxlength="100" placeholder="What needs doing?" required />
+        <button type="submit">Add task</button>
+      </form>
+
+      <p id="save-status" role="status" aria-live="polite"></p>
+
+      <nav class="filters" aria-label="Filter tasks">
+        <button type="button" data-filter="all" aria-pressed="true">All</button>
+        <button type="button" data-filter="active" aria-pressed="false">Active</button>
+        <button type="button" data-filter="completed" aria-pressed="false">Completed</button>
+      </nav>
+
+      <p id="task-count"></p>
+      <ul id="task-list" aria-label="To-do tasks"></ul>
+      <p id="empty-state">No tasks yet. Add one above.</p>
+
+      <p class="footer"><a href="../../index.html">Back to the Week 4 roadmap</a></p>
+    </main>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
