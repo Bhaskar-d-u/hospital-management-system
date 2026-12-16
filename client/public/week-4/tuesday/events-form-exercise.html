@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Week 4 Tuesday - Events and Form Validation</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font: 16px/1.5 system-ui, sans-serif;
+        color: #17324b;
+        background: #f3f8fa;
+      }
+
+      * { box-sizing: border-box; }
+
+      body { margin: 0; padding: 40px 18px; }
+
+      main {
+        display: grid;
+        gap: 18px;
+        width: min(100%, 760px);
+        margin: 0 auto;
+      }
+
+      .eyebrow {
+        margin: 0 0 6px;
+        color: #08758e;
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      h1 { margin: 0; font-size: clamp(1.8rem, 5vw, 2.5rem); }
+      .intro { max-width: 650px; margin: 8px 0 0; color: #5b7182; }
+
+      section {
+        padding: 22px;
+        border: 1px solid #dce8ed;
+        border-radius: 14px;
+        background: white;
+        box-shadow: 0 12px 30px rgb(23 50 75 / 5%);
+      }
+
+      h2 { margin: 0 0 14px; font-size: 1.25rem; }
+      .counter-value { margin: 0 0 14px; font-size: 2rem; font-weight: 700; }
+      .button-row { display: flex; flex-wrap: wrap; gap: 9px; }
+
+      button {
+        padding: 9px 13px;
+        border: 0;
+        border-radius: 8px;
+        color: white;
+        background: #08758e;
+        font: inherit;
+        font-weight: 650;
+        cursor: pointer;
+      }
+
+      button:hover { background: #075f73; }
+      button.secondary { color: #17324b; background: #e8f0f3; }
+      button.secondary:hover { background: #dce8ed; }
+      button:focus-visible, input:focus-visible { outline: 3px solid #69c5d5; outline-offset: 2px; }
+
+      form { display: grid; gap: 14px; }
+      .field { display: grid; gap: 5px; }
+      label { font-weight: 650; }
+
+      input {
+        width: 100%;
+        padding: 10px 11px;
+        border: 1px solid #cad9e0;
+        border-radius: 8px;
+        font: inherit;
+      }
+
+      .hint, .privacy-note { margin: 0; color: #5b7182; font-size: 0.9rem; }
+      #form-status { min-height: 24px; margin: 0; color: #087548; font-weight: 650; }
+      a { color: #08758e; font-weight: 650; }
+
+      @media (max-width: 480px) {
+        body { padding: 24px 12px; }
+        section { padding: 18px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="eyebrow">Week 4 / Tuesday</p>
+        <h1>Events and form handling</h1>
+        <p class="intro">
+          Practice click and submit events, update the page from JavaScript, and
+          validate user input before showing a success message.
+        </p>
+      </header>
+
+      <section aria-labelledby="counter-heading">
+        <h2 id="counter-heading">Counter</h2>
+        <p id="counter-value" class="counter-value" aria-live="polite" aria-atomic="true">0</p>
+        <div class="button-row">
+          <button id="decrement-button" type="button">Decrease</button>
+          <button id="reset-button" class="secondary" type="button">Reset</button>
+          <button id="increment-button" type="button">Increase</button>
+        </div>
+      </section>
+
+      <section aria-labelledby="form-heading">
+        <h2 id="form-heading">Validate a contact form</h2>
+        <form id="contact-form">
+          <div class="field">
+            <label for="name-input">Name</label>
+            <input
+              id="name-input"
+              name="name"
+              type="text"
+              autocomplete="name"
+              minlength="2"
+              maxlength="40"
+              required
+              aria-describedby="name-hint"
+            />
+            <p id="name-hint" class="hint">Enter at least two non-space characters.</p>
+          </div>
+
+          <div class="field">
+            <label for="email-input">Email</label>
+            <input
+              id="email-input"
+              name="email"
+              type="email"
+              autocomplete="email"
+              maxlength="254"
+              required
+            />
+          </div>
+
+          <div class="button-row">
+            <button type="submit">Check form</button>
+            <button id="clear-button" class="secondary" type="reset">Clear</button>
+          </div>
+          <p id="form-status" role="status" aria-live="polite"></p>
+          <p class="privacy-note">Practice only: this form does not send or save your information.</p>
+        </form>
+      </section>
+
+      <p><a href="../index.html">Back to the Week 4 roadmap</a></p>
+    </main>
+
+    <script>
+      let count = 0;
+
+      const counterValue = document.querySelector('#counter-value');
+      const decrementButton = document.querySelector('#decrement-button');
+      const resetButton = document.querySelector('#reset-button');
+      const incrementButton = document.querySelector('#increment-button');
+
+      function renderCount() {
+        counterValue.textContent = count;
+      }
+
+      decrementButton.addEventListener('click', () => {
+        count -= 1;
+        renderCount();
+      });
+
+      resetButton.addEventListener('click', () => {
+        count = 0;
+        renderCount();
+      });
+
+      incrementButton.addEventListener('click', () => {
+        count += 1;
+        renderCount();
+      });
+
+      const form = document.querySelector('#contact-form');
+      const nameInput = document.querySelector('#name-input');
+      const formStatus = document.querySelector('#form-status');
+
+      function validateName() {
+        const trimmedName = nameInput.value.trim();
+        const isBlankWithSpaces = nameInput.value.length > 0 && trimmedName.length === 0;
+        const isTooShort = trimmedName.length > 0 && trimmedName.length < 2;
+
+        if (isBlankWithSpaces) {
+          nameInput.setCustomValidity('Name cannot contain only spaces.');
+          return false;
+        }
+
+        if (isTooShort) {
+          nameInput.setCustomValidity('Enter at least two non-space characters.');
+          return false;
+        }
+
+        nameInput.setCustomValidity('');
+        return true;
+      }
+
+      nameInput.addEventListener('input', () => {
+        validateName();
+        formStatus.textContent = '';
+      });
+
+      form.addEventListener('input', () => {
+        formStatus.textContent = '';
+      });
+
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        validateName();
+
+        if (!form.reportValidity()) return;
+
+        const submittedName = nameInput.value.trim();
+        form.reset();
+        nameInput.setCustomValidity('');
+        formStatus.textContent = `Thanks, ${submittedName}! The form is valid.`;
+      });
+
+      form.addEventListener('reset', () => {
+        formStatus.textContent = '';
+        nameInput.setCustomValidity('');
+      });
+    </script>
+  </body>
+</html>

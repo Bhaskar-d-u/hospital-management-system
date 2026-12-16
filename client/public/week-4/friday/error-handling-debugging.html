@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Week 4 Friday - Error Handling and Debugging</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font: 16px/1.5 system-ui, sans-serif;
+        color: #17324b;
+        background: #f3f8fa;
+      }
+
+      * { box-sizing: border-box; }
+
+      body { margin: 0; padding: 40px 18px; }
+
+      main {
+        display: grid;
+        gap: 18px;
+        width: min(100%, 820px);
+        margin: 0 auto;
+      }
+
+      .eyebrow {
+        margin: 0 0 6px;
+        color: #08758e;
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      h1 { margin: 0; font-size: clamp(1.8rem, 5vw, 2.5rem); }
+      .intro { max-width: 700px; margin: 8px 0 0; color: #5b7182; }
+
+      section {
+        padding: 22px;
+        border: 1px solid #dce8ed;
+        border-radius: 14px;
+        background: white;
+        box-shadow: 0 12px 30px rgb(23 50 75 / 5%);
+      }
+
+      h2 { margin: 0 0 12px; font-size: 1.2rem; }
+      p { color: #526a7c; }
+      .editor-label { display: block; margin-bottom: 6px; color: #17324b; font-weight: 650; }
+
+      textarea {
+        width: 100%;
+        min-height: 150px;
+        padding: 12px;
+        border: 1px solid #cad9e0;
+        border-radius: 8px;
+        color: #17324b;
+        background: #f8fbfc;
+        font: 0.9rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+        resize: vertical;
+      }
+
+      button {
+        padding: 9px 13px;
+        border: 0;
+        border-radius: 8px;
+        color: white;
+        background: #08758e;
+        font: inherit;
+        font-weight: 650;
+        cursor: pointer;
+      }
+
+      button:hover { background: #075f73; }
+      button:disabled { cursor: wait; opacity: 0.7; }
+      button.secondary { color: #17324b; background: #e8f0f3; }
+      button.secondary:hover { background: #dce8ed; }
+      button:focus-visible, textarea:focus-visible, a:focus-visible { outline: 3px solid #69c5d5; outline-offset: 2px; }
+      .button-row { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 11px; }
+      #debug-status { min-height: 24px; margin: 14px 0 8px; font-weight: 650; }
+
+      pre {
+        overflow-x: auto;
+        margin: 0;
+        padding: 12px;
+        border-radius: 8px;
+        color: #17324b;
+        background: #eef5f7;
+        font: 0.85rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+      }
+
+      details { margin-top: 10px; }
+      summary { color: #08758e; font-weight: 650; cursor: pointer; }
+      li { margin: 6px 0; }
+      code { color: #17324b; background: #eef5f7; }
+      a { color: #08758e; font-weight: 650; }
+
+      @media (max-width: 480px) {
+        body { padding: 24px 12px; }
+        section { padding: 18px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="eyebrow">Week 4 / Friday</p>
+        <h1>Error handling and DevTools debugging</h1>
+        <p class="intro">
+          Practice turning invalid JSON and unexpected data into clear errors.
+          Then follow the debugging notes to inspect the keyboard-focus fix in
+          Thursday's task app.
+        </p>
+      </header>
+
+      <section aria-labelledby="json-heading">
+        <h2 id="json-heading">Inspect a task list</h2>
+        <p>
+          Enter a JSON array of task objects. Each task needs a string
+          <code>id</code>, a string <code>text</code>, and a boolean
+          <code>completed</code> value.
+        </p>
+        <form id="json-form">
+          <label class="editor-label" for="json-input">Task JSON</label>
+          <textarea id="json-input" spellcheck="false" required>[
+  {
+    "id": "sample-1",
+    "text": "Review the Week 4 app",
+    "completed": false
+  }
+]</textarea>
+          <div class="button-row">
+            <button id="inspect-button" type="submit">Inspect JSON</button>
+            <button id="example-button" class="secondary" type="button">Restore example</button>
+          </div>
+        </form>
+        <p id="debug-status" role="status" aria-live="polite"></p>
+        <pre id="parsed-output" aria-label="Parsed task data" hidden></pre>
+      </section>
+
+      <section aria-labelledby="project-fix-heading">
+        <h2 id="project-fix-heading">Friday project bug fix: keyboard focus</h2>
+        <p>
+          The Thursday task app rebuilt its entire list after a checkbox change.
+          That removed the focused checkbox from the page, so keyboard users lost
+          their place. The fix restores focus to the matching checkbox after the
+          list is rendered. Removing a task returns focus to the task input.
+        </p>
+        <ol>
+          <li>Open the <a href="../thursday/localstorage-modules-exercise.html">Thursday task app</a> and add a task.</li>
+          <li>Use Tab to focus its checkbox, then press Space to mark it complete.</li>
+          <li>Confirm focus remains on that checkbox after the list updates.</li>
+          <li>Activate Remove with the keyboard and confirm focus returns to the task input.</li>
+        </ol>
+      </section>
+
+      <section aria-labelledby="devtools-heading">
+        <h2 id="devtools-heading">DevTools checklist</h2>
+        <ol>
+          <li>Reproduce the behavior before changing code; write down the exact steps.</li>
+          <li>Open DevTools, choose Sources, and set a breakpoint inside <code>parseTaskData()</code>.</li>
+          <li>Submit valid JSON, malformed JSON, and a valid JSON value with the wrong shape.</li>
+          <li>Step through the code and inspect the raw input, parsed value, thrown error, and call stack.</li>
+          <li>Check Console for unexpected errors, then verify both valid and invalid cases after a fix.</li>
+        </ol>
+        <details>
+          <summary>What to try in the JSON editor</summary>
+          <ul>
+            <li>Remove a comma or closing brace to trigger a JSON syntax error.</li>
+            <li>Submit <code>{}</code> to trigger a task-list shape error.</li>
+            <li>Restore the example to see a valid task list.</li>
+          </ul>
+        </details>
+      </section>
+
+      <p><a href="../index.html">Back to the Week 4 roadmap</a></p>
+    </main>
+
+    <script>
+      const EXAMPLE_JSON = `[
+  {
+    "id": "sample-1",
+    "text": "Review the Week 4 app",
+    "completed": false
+  }
+]`;
+
+      const form = document.querySelector('#json-form');
+      const jsonInput = document.querySelector('#json-input');
+      const inspectButton = document.querySelector('#inspect-button');
+      const exampleButton = document.querySelector('#example-button');
+      const debugStatus = document.querySelector('#debug-status');
+      const parsedOutput = document.querySelector('#parsed-output');
+
+      function isTaskRecord(value) {
+        return (
+          value !== null &&
+          typeof value === 'object' &&
+          typeof value.id === 'string' &&
+          typeof value.text === 'string' &&
+          typeof value.completed === 'boolean'
+        );
+      }
+
+      function parseTaskData(rawJson) {
+        let tasks;
+
+        try {
+          tasks = JSON.parse(rawJson);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          throw new SyntaxError(`Invalid JSON: ${message}`);
+        }
+
+        if (!Array.isArray(tasks)) {
+          throw new TypeError('Expected a JSON array of tasks.');
+        }
+
+        if (!tasks.every(isTaskRecord)) {
+          throw new TypeError('Each task must have a string id, string text, and boolean completed value.');
+        }
+
+        return tasks;
+      }
+
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        inspectButton.disabled = true;
+        debugStatus.textContent = 'Checking task data...';
+        parsedOutput.hidden = true;
+        parsedOutput.textContent = '';
+
+        try {
+          const tasks = parseTaskData(jsonInput.value);
+          parsedOutput.textContent = JSON.stringify(tasks, null, 2);
+          parsedOutput.hidden = false;
+          debugStatus.textContent = `Valid task list: ${tasks.length} task${tasks.length === 1 ? '' : 's'} parsed.`;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          debugStatus.textContent = `Could not read task data: ${message}`;
+        } finally {
+          inspectButton.disabled = false;
+        }
+      });
+
+      exampleButton.addEventListener('click', () => {
+        jsonInput.value = EXAMPLE_JSON;
+        debugStatus.textContent = 'Example restored. Inspect it or edit the JSON.';
+        parsedOutput.hidden = true;
+        parsedOutput.textContent = '';
+        jsonInput.focus();
+      });
+    </script>
+  </body>
+</html>

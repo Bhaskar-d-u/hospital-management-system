@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Week 4 Wednesday - Fetch Users from an API</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font: 16px/1.5 system-ui, sans-serif;
+        color: #17324b;
+        background: #f3f8fa;
+      }
+
+      * { box-sizing: border-box; }
+
+      body { margin: 0; padding: 40px 18px; }
+
+      main {
+        width: min(100%, 900px);
+        margin: 0 auto;
+      }
+
+      .eyebrow {
+        margin: 0 0 6px;
+        color: #08758e;
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      h1 { margin: 0; font-size: clamp(1.8rem, 5vw, 2.5rem); }
+      .intro { max-width: 700px; margin: 8px 0 18px; color: #5b7182; }
+
+      .toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+
+      button {
+        padding: 9px 13px;
+        border: 0;
+        border-radius: 8px;
+        color: white;
+        background: #08758e;
+        font: inherit;
+        font-weight: 650;
+        cursor: pointer;
+      }
+
+      button:hover { background: #075f73; }
+      button:disabled { cursor: wait; opacity: 0.7; }
+      button:focus-visible, a:focus-visible { outline: 3px solid #69c5d5; outline-offset: 2px; }
+
+      #load-status { min-height: 24px; margin: 0; color: #5b7182; }
+
+      .user-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+        gap: 12px;
+        margin: 16px 0 24px;
+        padding: 0;
+        list-style: none;
+      }
+
+      .user-card {
+        min-width: 0;
+        padding: 17px;
+        border: 1px solid #dce8ed;
+        border-radius: 12px;
+        background: white;
+        overflow-wrap: anywhere;
+      }
+
+      .user-card h2 { margin: 0 0 9px; font-size: 1.08rem; }
+      .user-card p { margin: 4px 0; color: #5b7182; }
+      .user-card strong { color: #17324b; }
+      .source-note { color: #5b7182; font-size: 0.9rem; }
+      a { color: #08758e; font-weight: 650; }
+
+      @media (max-width: 480px) { body { padding: 24px 12px; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="eyebrow">Week 4 / Wednesday</p>
+        <h1>Fetch and display users</h1>
+        <p class="intro">
+          Practice async/await, fetch, JSON, and rendering API data. User cards
+          are created with DOM methods, and loading or request errors are shown below.
+        </p>
+      </header>
+
+      <div class="toolbar">
+        <button id="load-button" type="button" aria-controls="user-list">Load users</button>
+        <p id="load-status" role="status" aria-live="polite" aria-atomic="true">Ready to load sample users.</p>
+      </div>
+
+      <ul id="user-list" class="user-grid" aria-label="Sample users"></ul>
+
+      <p class="source-note">
+        Sample data comes from
+        <a href="https://jsonplaceholder.typicode.com/users" target="_blank" rel="noopener noreferrer">
+          JSONPlaceholder
+        </a>. No API key is required.
+      </p>
+      <p><a href="../index.html">Back to the Week 4 roadmap</a></p>
+    </main>
+
+    <script>
+      const API_URL = 'https://jsonplaceholder.typicode.com/users';
+      const loadButton = document.querySelector('#load-button');
+      const loadStatus = document.querySelector('#load-status');
+      const userList = document.querySelector('#user-list');
+
+      function isUserRecord(user) {
+        return (
+          user !== null &&
+          typeof user === 'object' &&
+          typeof user.name === 'string' &&
+          typeof user.email === 'string' &&
+          typeof user.address?.city === 'string' &&
+          typeof user.company?.name === 'string'
+        );
+      }
+
+      function createUserCard(user) {
+        const card = document.createElement('li');
+        const name = document.createElement('h2');
+        const email = document.createElement('p');
+        const city = document.createElement('p');
+        const company = document.createElement('p');
+
+        card.className = 'user-card';
+        name.textContent = user.name;
+        email.textContent = `Email: ${user.email}`;
+        city.textContent = `City: ${user.address.city}`;
+        company.textContent = `Company: ${user.company.name}`;
+        card.append(name, email, city, company);
+
+        return card;
+      }
+
+      async function loadUsers() {
+        loadButton.disabled = true;
+        loadButton.textContent = 'Loading...';
+        loadStatus.textContent = 'Loading sample users...';
+        userList.replaceChildren();
+
+        try {
+          const response = await fetch(API_URL);
+          if (!response.ok) {
+            throw new Error(`The API responded with status ${response.status}.`);
+          }
+
+          const users = await response.json();
+          if (!Array.isArray(users)) {
+            throw new TypeError('The API response was not a list of users.');
+          }
+          if (!users.every(isUserRecord)) {
+            throw new TypeError('The API returned user data in an unexpected format.');
+          }
+          if (users.length === 0) {
+            loadStatus.textContent = 'The API returned no users.';
+            return;
+          }
+
+          users.forEach((user) => userList.append(createUserCard(user)));
+          loadStatus.textContent = `Loaded ${users.length} sample users.`;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          loadStatus.textContent = `Could not load users: ${message}`;
+        } finally {
+          loadButton.disabled = false;
+          loadButton.textContent = 'Reload users';
+        }
+      }
+
+      loadButton.addEventListener('click', loadUsers);
+      loadUsers();
+    </script>
+  </body>
+</html>
